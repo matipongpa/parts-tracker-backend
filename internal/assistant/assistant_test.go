@@ -104,11 +104,26 @@ func TestAskReturnsToolRowsNotModelText(t *testing.T) {
 	}
 }
 
-func TestAskWithoutToolCallsReturnsEmptyNonNilLists(t *testing.T) {
-	svc := newService(nil, &scriptedModel{steps: []llm.Step{{Text: "Hello"}}})
-	got, err := svc.Ask(context.Background(), "hi")
+func TestAskWithoutAnyToolCallIsOffTopic(t *testing.T) {
+	model := &scriptedModel{steps: []llm.Step{{Text: "Roses are red..."}}}
+	got, err := newService(nil, model).Ask(context.Background(), "write me a poem")
+	if !errors.Is(err, ErrOffTopic) {
+		t.Fatalf("err = %v, want ErrOffTopic", err)
+	}
+	if got.Answer != "" {
+		t.Errorf("the model's own-knowledge text must not be returned: %q", got.Answer)
+	}
+	if model.calls != 1 {
+		t.Errorf("model called %d times, want 1 (stop at the first step)", model.calls)
+	}
+}
+
+func TestAskAfterFailedToolsStillReturnsTheModelsExplanation(t *testing.T) {
+	tools := []partstools.Tool{fakeTool("db_down", partstools.Output{}, errors.New("boom"))}
+	model := &scriptedModel{steps: []llm.Step{{Calls: []llm.ToolCall{call("1", "db_down")}}, {Text: "Lookup failed."}}}
+	got, err := newService(tools, model).Ask(context.Background(), "which projects use ABC?")
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("a question that did reach the tools must not be called off-topic: %v", err)
 	}
 	if got.Parts == nil || got.ToolsUsed == nil {
 		t.Errorf("lists must encode as [] not null: %+v", got)
@@ -122,7 +137,8 @@ func TestAskRejectsBadQuestions(t *testing.T) {
 			t.Errorf("Ask(%d runes) err = %v, want ErrInvalidQuestion", len([]rune(q)), err)
 		}
 	}
-	if _, err := svc.Ask(context.Background(), strings.Repeat("é", maxQuestionRunes)); err != nil {
+	// Valid length passes validation; with no tool call the guard rejects it, which proves it got past the length check.
+	if _, err := svc.Ask(context.Background(), strings.Repeat("é", maxQuestionRunes)); errors.Is(err, ErrInvalidQuestion) {
 		t.Errorf("a question of exactly %d runes must be accepted: %v", maxQuestionRunes, err)
 	}
 }

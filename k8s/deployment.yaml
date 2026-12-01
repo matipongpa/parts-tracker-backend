@@ -1,0 +1,46 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: part-tracker-backend
+  labels:
+    app: part-tracker-backend
+spec:
+  replicas: 1 # stateless: state lives in the external Postgres
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  selector:
+    matchLabels:
+      app: part-tracker-backend
+  template:
+    metadata:
+      labels:
+        app: part-tracker-backend
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: part-tracker-backend
+          image: part-tracker:1.1
+          imagePullPolicy: IfNotPresent
+          ports:
+            - { name: http, containerPort: 8086 }
+          envFrom:
+            - configMapRef: { name: part-tracker-config }
+            - secretRef: { name: part-tracker-env }
+          readinessProbe:
+            httpGet: { path: /api/ping, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /api/ping, port: http }
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }

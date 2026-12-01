@@ -10,16 +10,18 @@ COPY ./cmd ./cmd
 COPY ./internal ./internal
 COPY ./migrations ./migrations
 
-RUN go build -o part-tracker ./cmd/server
+RUN CGO_ENABLED=0 go build -o part-tracker ./cmd/server
 
 # Stage 2: Run
 FROM alpine:latest
 
-RUN apk add --no-cache ca-certificates
+RUN apk add --no-cache ca-certificates \
+ && adduser -D -u 10001 app
 
-WORKDIR /root/
+# /app (not /root, which is 0700) so the non-root user can exec the binary.
+WORKDIR /app
 COPY --from=builder /app/part-tracker .
 
-EXPOSE 8080
-
+USER 10001
+EXPOSE 8086
 CMD ["./part-tracker"]

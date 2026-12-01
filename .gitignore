@@ -40,3 +40,6 @@ partlist.db
 .DS_Store
 *.xlsx
 *.csv
+
+# k8s secret values
+k8s/secret.env
