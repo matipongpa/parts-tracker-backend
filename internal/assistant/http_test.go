@@ -138,6 +138,7 @@ func TestAskHandlerStatusCodes(t *testing.T) {
 		{"malformed json", `{`, nil, http.StatusBadRequest},
 		{"unknown field is ignored, empty question", `{}`, ErrInvalidQuestion, http.StatusBadRequest},
 		{"refused", `{"question":"q"}`, ErrRefused, http.StatusUnprocessableEntity},
+		{"off topic", `{"question":"q"}`, ErrOffTopic, http.StatusUnprocessableEntity},
 		{"timeout", `{"question":"q"}`, context.DeadlineExceeded, http.StatusGatewayTimeout},
 		{"too many rounds", `{"question":"q"}`, ErrTooManyRounds, http.StatusBadGateway},
 		{"truncated", `{"question":"q"}`, llm.ErrTruncated, http.StatusBadGateway},

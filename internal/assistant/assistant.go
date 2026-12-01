@@ -22,6 +22,9 @@ var (
 	ErrInvalidQuestion error = errors.New("assistant: question is empty or too long")
 	ErrTooManyRounds   error = errors.New("assistant: too many tool rounds")
 	ErrNoAnswer        error = errors.New("assistant: model returned no answer")
+	// ErrOffTopic means the model answered without looking anything up. Every valid answer is built
+	// from tool results, so a reply that used no tool came from the model's own knowledge.
+	ErrOffTopic error = errors.New("assistant: question is not about stored parts")
 	// ErrRefused means the model declined the question.
 	ErrRefused error = llm.ErrRefused
 )
@@ -125,6 +128,11 @@ func (s *service) Ask(ctx context.Context, question string) (Answer, error) {
 		if len(step.Calls) == 0 {
 			if strings.TrimSpace(step.Text) == "" {
 				return Answer{}, ErrNoAnswer
+			}
+			// Only the first step counts: after tool rounds a plain-text step is the summary of those
+			// results, even when every tool failed and the model is just apologising.
+			if round == 0 {
+				return Answer{}, ErrOffTopic
 			}
 			return seen.answer(step.Text), nil
 		}

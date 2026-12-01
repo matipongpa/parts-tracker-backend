@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: part-tracker-backend # in-cluster: http://part-tracker-backend
+spec:
+  selector:
+    app: part-tracker-backend
+  ports:
+    - { name: http, port: 8086, targetPort: http }

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -20,6 +21,14 @@ import (
 )
 
 const apiBasePath string = "/api"
+
+var (
+	// askRateLimit: a burst of 5 questions, then one every 6 s (10 per minute) per user.
+	askRateLimit httpx.RateLimit = httpx.RateLimit{Every: 6 * time.Second, Burst: 5}
+	// authRateLimit: a burst of 20 auth calls, then one every 3 s (20 per minute) per client IP.
+	// Generous because refresh runs on page loads and offices share an IP.
+	authRateLimit httpx.RateLimit = httpx.RateLimit{Every: 3 * time.Second, Burst: 20}
+)
 
 func main() {
 	if err := run(); err != nil {
@@ -113,7 +122,9 @@ func buildRouter(deps routerDeps) *gin.Engine {
 	public.GET("/ping", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"message": "pong"})
 	})
-	identity.RegisterRoutes(public, deps.auth, deps.cookies)
+	// Anonymous callers are counted by IP; this slows password guessing and invite-code guessing.
+	// Group("") keeps the base path, so the refresh cookie path derived from it is unchanged.
+	identity.RegisterRoutes(public.Group("", httpx.NewRateLimiter(authRateLimit, httpx.ClientIPKey)), deps.auth, deps.cookies)
 
 	protected := router.Group(apiBasePath)
 	protected.Use(identity.Middleware(deps.auth))
@@ -122,7 +133,10 @@ func buildRouter(deps routerDeps) *gin.Engine {
 	bomconverter.RegisterRoutes(protected, deps.bom, username)
 	assistant.RegisterHistoryRoutes(protected, deps.history, username)
 	if deps.assistant != nil {
-		assistant.RegisterAskRoutes(protected, deps.assistant, deps.history, username)
+		// Each question can trigger up to 7 paid model calls, so it is limited per user, not per IP.
+		// The limiter sits inside the auth group, so it only ever sees authenticated requests.
+		askGroup := protected.Group("", httpx.NewRateLimiter(askRateLimit, username))
+		assistant.RegisterAskRoutes(askGroup, deps.assistant, deps.history, username)
 	}
 
 	return router

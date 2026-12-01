@@ -145,6 +145,8 @@ func respondError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, ErrInvalidQuestion):
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Question must be 1-1000 characters"})
+	case errors.Is(err, ErrOffTopic):
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": "I can only answer questions about the stored parts, e.g. \"which projects use part ABC-123?\""})
 	case errors.Is(err, ErrRefused):
 		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": "The assistant declined this question"})
 	case errors.Is(err, context.DeadlineExceeded):
